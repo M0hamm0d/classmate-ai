@@ -17,7 +17,6 @@ function closeSidebar() {
 
 <template>
   <div class="layout">
-    <!-- Mobile header (visible < 1024px) -->
     <header class="mobile-header">
       <button class="mobile-header__menu" aria-label="Open menu" @click="openSidebar">
         <svg width="22" height="22" viewBox="0 0 22 22" fill="none">

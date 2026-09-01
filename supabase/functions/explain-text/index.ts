@@ -78,6 +78,7 @@ serve(async (req) => {
         .from("lectures")
         .select("title")
         .eq("id", lecture_id)
+        .eq("user_id", user.id)
         .single(),
     ]);
 
@@ -144,7 +145,7 @@ EXPLANATION MODE: ${modeInstructions[explanation_mode] || modeInstructions.simpl
 LECTURE CONTEXT:
 ${contextParts.join("\n\n---\n\n")}`;
 
-    const userPrompt = `Explain the following selected text from the lecture:\n\n"${selectedText.value || selected_text}"`;
+    const userPrompt = `Explain the following selected text from the lecture:\n\n"${selected_text}";
 
     const openaiKey = Deno.env.get("OPENAI_API_KEY");
     if (!openaiKey) {

@@ -74,6 +74,7 @@ serve(async (req) => {
       .from("lecture_analyses")
       .select("id")
       .eq("lecture_id", lecture_id)
+      .eq("user_id", user.id)
       .eq("summary_mode", summary_mode)
       .maybeSingle();
 

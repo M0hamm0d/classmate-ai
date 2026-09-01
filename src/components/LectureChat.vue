@@ -308,7 +308,16 @@ onMounted(() => {
 
         <!-- Error -->
         <div v-if="error" class="chat__error">
-          {{ error }}
+          <div class="chat__error-content">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5" />
+              <path d="M8 5v3M8 10h.01" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+            <span>{{ error.includes('Failed') ? 'Failed to get a response. Check your connection and try again.' : error }}</span>
+          </div>
+          <button class="chat__error-retry" @click="sendMessage(inputText || 'Try again')">
+            Retry
+          </button>
         </div>
 
         <!-- Explanation mode selector -->
@@ -723,12 +732,41 @@ onMounted(() => {
 
 /* ── Error ── */
 .chat__error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   margin: 0 var(--space-4);
   font-size: var(--font-size-sm);
   color: var(--color-error);
   background-color: var(--color-error-light);
   border-radius: var(--radius-md);
+}
+
+.chat__error-content {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+}
+
+.chat__error-retry {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-error);
+  background: none;
+  border: 1px solid var(--color-error);
+  border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-3);
+  cursor: pointer;
+  transition: all var(--duration-fast) ease;
+  flex-shrink: 0;
+}
+
+.chat__error-retry:hover {
+  background-color: var(--color-error);
+  color: var(--color-text-inverse);
 }
 
 /* ── Mode bar ── */
@@ -818,18 +856,35 @@ onMounted(() => {
 @media (max-width: 768px) {
   .chat {
     flex-direction: column;
-    height: 500px;
+    height: calc(100vh - 200px);
+    min-height: 400px;
   }
 
   .chat__sidebar {
     width: 100%;
-    max-height: 150px;
+    max-height: 120px;
     border-right: none;
     border-bottom: 1px solid var(--color-border);
   }
 
   .chat__bubble {
     max-width: 90%;
+  }
+
+  .chat__input-area {
+    padding: var(--space-2) var(--space-3);
+    padding-bottom: max(var(--space-2), env(safe-area-inset-bottom, 0px));
+  }
+
+  .chat__input {
+    min-height: var(--touch-target-md);
+    font-size: var(--font-size-base);
+  }
+
+  .chat__conversation-delete {
+    opacity: 1;
+    width: var(--touch-target-sm);
+    height: var(--touch-target-sm);
   }
 }
 </style>

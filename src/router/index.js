@@ -36,10 +36,12 @@ const routes = [
     meta: { guest: true },
   },
 
-  // ── Redirect ──
+  // ── Public landing page ──
   {
     path: '/',
-    redirect: '/dashboard',
+    name: 'landing',
+    component: () => import('../views/LandingView.vue'),
+    meta: { guest: true },
   },
 
   // ── Protected application routes ──
@@ -80,15 +82,45 @@ const routes = [
     meta: { requiresAuth: true },
   },
   {
+    path: '/progress',
+    name: 'progress',
+    component: () => import('../views/ProgressView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
     path: '/study',
     name: 'study',
     component: () => import('../views/StudyView.vue'),
     meta: { requiresAuth: true },
   },
   {
+    path: '/study/plan/:id?',
+    name: 'study-plan',
+    component: () => import('../views/StudyPlanView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
+    path: '/study/practice',
+    name: 'exam-practice',
+    component: () => import('../views/ExamPracticeView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
+    path: '/materials/search',
+    name: 'materials-search',
+    component: () => import('../views/MaterialsSearchView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
     path: '/search',
     name: 'search',
     component: () => import('../views/SearchView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
+    path: '/reminders',
+    name: 'reminders',
+    component: () => import('../views/RemindersView.vue'),
     meta: { requiresAuth: true },
   },
   {
@@ -101,7 +133,7 @@ const routes = [
   // ── Catch-all redirect ──
   {
     path: '/:pathMatch(.*)*',
-    redirect: '/dashboard',
+    redirect: '/',
   },
 ]
 

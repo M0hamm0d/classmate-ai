@@ -101,6 +101,7 @@ serve(async (req) => {
         .from("lectures")
         .select("title, description")
         .eq("id", lectureId)
+        .eq("user_id", user.id)
         .single(),
     ]);
 

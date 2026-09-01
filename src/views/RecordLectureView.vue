@@ -1,6 +1,6 @@
 <script setup>
 import { ref, reactive, computed, onMounted, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, RouterLink } from 'vue-router'
 import { useRecording } from '@/composables/useRecording'
 import { useAuthStore } from '@/stores/auth'
 import { supabase } from '@/lib/supabase'
@@ -13,6 +13,7 @@ import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseAlert from '@/components/ui/BaseAlert.vue'
 import ConfirmationDialog from '@/components/ui/ConfirmationDialog.vue'
 import LoadingSpinner from '@/components/ui/LoadingSpinner.vue'
+import RecordingConsent from '@/components/RecordingConsent.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -60,6 +61,10 @@ const formErrors = reactive({
   title: '',
 })
 
+// ── Consent ──
+const showConsent = ref(false)
+const consentRef = ref(null)
+
 // ── Dialogs ──
 const showStopConfirm = ref(false)
 const showCancelConfirm = ref(false)
@@ -100,7 +105,24 @@ function validateForm() {
 // ── Recording flow ──
 async function handleStartRecording() {
   if (!validateForm()) return
+
+  // Check consent before first recording
+  const consentKey = 'classmate_recording_consent_given'
+  if (localStorage.getItem(consentKey) !== 'true') {
+    showConsent.value = true
+    return
+  }
+
   await startRecording()
+}
+
+function handleConsentAcknowledge() {
+  showConsent.value = false
+  startRecording()
+}
+
+function handleConsentCancel() {
+  showConsent.value = false
 }
 
 function handlePauseResume() {
@@ -161,7 +183,6 @@ function statusLabel() {
     requesting: 'Requesting microphone…',
     recording: 'Recording',
     paused: 'Paused',
-    stopping: 'Processing…',
     stopping: 'Recording complete',
     uploading: 'Uploading…',
     complete: 'Saved',
@@ -222,6 +243,15 @@ function statusVariant() {
 
     <!-- ══════ SETUP / RECORDING UI ══════ -->
     <template v-else>
+      <!-- Active recording banner -->
+      <div v-if="isRecording || isPaused" class="record-active-banner" role="status" aria-live="polite">
+        <span class="record-active-banner__dot" />
+        <span class="record-active-banner__text">
+          {{ isRecording ? 'Recording in progress' : 'Recording paused' }}
+        </span>
+        <span class="record-active-banner__timer">{{ formattedDuration }}</span>
+      </div>
+
       <!-- Error alert -->
       <BaseAlert
         v-if="error"
@@ -235,6 +265,12 @@ function statusVariant() {
 
       <!-- ── Setup form (idle state only) ── -->
       <BaseCard v-if="isIdle || isError" padding="lg" class="record-setup">
+        <div v-if="!coursesLoading && courses.length === 0" class="record-setup__no-courses">
+          <p>You need to create a course before recording a lecture.</p>
+          <RouterLink to="/courses">
+            <BaseButton variant="primary" size="sm">Create a course</BaseButton>
+          </RouterLink>
+        </div>
         <div class="record-setup__fields">
           <BaseSelect
             v-model="form.courseId"
@@ -394,6 +430,14 @@ function statusVariant() {
       confirm-label="Discard"
       variant="danger"
       @confirm="confirmCancelRecording"
+    />
+
+    <!-- ══════ RECORDING CONSENT ══════ -->
+    <RecordingConsent
+      ref="consentRef"
+      :visible="showConsent"
+      @acknowledge="handleConsentAcknowledge"
+      @cancel="handleConsentCancel"
     />
   </AppLayout>
 </template>
@@ -581,6 +625,60 @@ function statusVariant() {
 .record-controls__cancel-link:hover {
   color: var(--color-error);
   background-color: var(--color-error-light);
+}
+
+/* ── Active recording banner ── */
+.record-active-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--color-error-light);
+  border: 1px solid var(--color-error);
+  border-radius: var(--radius-md);
+  margin-bottom: var(--space-4);
+}
+
+.record-active-banner__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background-color: var(--color-error);
+  animation: pulse-dot 1.5s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+.record-active-banner__text {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-error);
+}
+
+.record-active-banner__timer {
+  margin-left: auto;
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-error);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── No courses guidance ── */
+.record-setup__no-courses {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--color-bg-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  margin-bottom: var(--space-4);
+}
+
+.record-setup__no-courses p {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
 }
 
 /* ── Responsive ── */

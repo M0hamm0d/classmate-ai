@@ -55,9 +55,11 @@ export const useAuthStore = defineStore('auth', () => {
   async function signUp(email, password) {
     loading.value = true
     try {
-      const { error } = await supabase.auth.signUp({ email, password })
+      const { data, error } = await supabase.auth.signUp({ email, password })
       if (error) throw error
-      return { error: null }
+      // If a session exists, the user was auto-confirmed (no email verification needed)
+      const autoConfirmed = !!data.session
+      return { error: null, autoConfirmed }
     } catch (error) {
       return { error: friendlyError(error) }
     } finally {

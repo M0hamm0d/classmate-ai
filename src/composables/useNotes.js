@@ -22,7 +22,10 @@ export function useNotes(lectureId) {
   // ── Fetch note ──
   async function fetchNote() {
     if (!auth.userId || !lectureId) return
-    if (!isSupabaseConfigured()) return
+    if (!isSupabaseConfigured()) {
+      loading.value = false
+      return
+    }
 
     loading.value = true
     error.value = null
@@ -61,7 +64,7 @@ export function useNotes(lectureId) {
       const contentToSave = newContent ?? content.value
 
       if (note.value?.id) {
-        // Update existing note
+        // Update existing note (allow empty content to clear notes)
         const { error: updateErr } = await supabase
           .from('personal_notes')
           .update({ content: contentToSave })
@@ -69,8 +72,8 @@ export function useNotes(lectureId) {
           .eq('user_id', auth.userId)
 
         if (updateErr) throw updateErr
-      } else {
-        // Create new note
+      } else if (contentToSave.trim()) {
+        // Only create a new note if there's actual content
         const { data, error: insertErr } = await supabase
           .from('personal_notes')
           .insert({
@@ -83,6 +86,9 @@ export function useNotes(lectureId) {
 
         if (insertErr) throw insertErr
         note.value = data
+      } else {
+        // Empty content and no existing note — nothing to save
+        return true
       }
 
       content.value = contentToSave

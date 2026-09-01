@@ -1,10 +1,12 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
-import { useRoute, RouterLink, useRouter } from 'vue-router'
+import { useRoute, RouterLink, useRouter, onBeforeRouteUpdate } from 'vue-router'
 import { useTranscript } from '@/composables/useTranscript'
 import { useAnalysis } from '@/composables/useAnalysis'
 import { useTranscription } from '@/composables/useTranscription'
 import { useNotes } from '@/composables/useNotes'
+import { useFlashcards } from '@/composables/useFlashcards'
+import { useQuiz } from '@/composables/useQuiz'
 import { useAuthStore } from '@/stores/auth'
 import { supabase } from '@/lib/supabase'
 import AppLayout from '@/components/layout/AppLayout.vue'
@@ -23,6 +25,10 @@ import LectureAnalysis from '@/components/LectureAnalysis.vue'
 import LectureChat from '@/components/LectureChat.vue'
 import ExplainPanel from '@/components/ExplainPanel.vue'
 import NoteEditor from '@/components/NoteEditor.vue'
+import FlashcardStudy from '@/components/FlashcardStudy.vue'
+import QuizSetup from '@/components/QuizSetup.vue'
+import QuizSession from '@/components/QuizSession.vue'
+import QuizResults from '@/components/QuizResults.vue'
 import BaseAlert from '@/components/ui/BaseAlert.vue'
 import ConfirmationDialog from '@/components/ui/ConfirmationDialog.vue'
 import Toast from '@/components/ui/Toast.vue'
@@ -128,6 +134,8 @@ const tabs = computed(() => [
   { id: 'transcript', label: 'Transcript' },
   { id: 'ai-notes', label: 'AI Notes' },
   { id: 'my-notes', label: 'My Notes' },
+  { id: 'flashcards', label: 'Flashcards' },
+  { id: 'quiz', label: 'Quiz' },
   { id: 'ask', label: 'Ask' },
 ])
 
@@ -303,6 +311,126 @@ async function handleDeleteNote() {
   }
 }
 
+// ── Flashcards ──
+const {
+  flashcards,
+  loading: flashcardsLoading,
+  generating: flashcardsGenerating,
+  error: flashcardsError,
+  currentIndex: flashcardIndex,
+  isRevealed: flashcardRevealed,
+  sessionComplete: flashcardSessionComplete,
+  currentCard: flashcardCurrent,
+  totalCards: flashcardTotal,
+  progress: flashcardProgress,
+  categoryCounts: flashcardCategoryCounts,
+  difficultyCounts: flashcardDifficultyCounts,
+  fetchFlashcards,
+  generateFlashcards,
+  updateFlashcard,
+  deleteFlashcard,
+  reveal: flashcardReveal,
+  hide: flashcardHide,
+  next: flashcardNext,
+  previous: flashcardPrevious,
+  markDifficulty: flashcardMarkDifficulty,
+  resetSession: flashcardResetSession,
+} = useFlashcards(lectureId.value)
+
+async function handleGenerateFlashcards() {
+  await generateFlashcards()
+  if (flashcardsError.value) {
+    showToast(flashcardsError.value, 'error')
+  }
+}
+
+async function handleUpdateFlashcard(id, updates) {
+  const ok = await updateFlashcard(id, updates)
+  if (!ok) showToast('Failed to update flashcard', 'error')
+}
+
+async function handleDeleteFlashcard(id) {
+  const ok = await deleteFlashcard(id)
+  if (!ok) showToast('Failed to delete flashcard', 'error')
+}
+
+// ── Quiz ──
+const {
+  currentQuiz: quizCurrent,
+  questions: quizQuestions,
+  loading: quizLoading,
+  generating: quizGenerating,
+  error: quizError,
+  submitting: quizSubmitting,
+  pastQuizzes: quizPast,
+  loadingPast: quizPastLoading,
+  configDifficulty: quizDifficulty,
+  configCount: quizCount,
+  currentIndex: quizIndex,
+  answers: quizAnswers,
+  quizComplete,
+  quizResult,
+  currentQuestion: quizCurrentQ,
+  totalQuestions: quizTotal,
+  answeredCount: quizAnswered,
+  unansweredCount: quizUnanswered,
+  progress: quizProgress,
+  fetchPastQuizzes,
+  fetchQuiz,
+  generateQuiz,
+  selectAnswer: quizSelectAnswer,
+  goToQuestion: quizGoTo,
+  nextQuestion: quizNext,
+  previousQuestion: quizPrevious,
+  submitQuiz,
+  startNewQuiz: quizStartNew,
+} = useQuiz(lectureId.value)
+
+// Quiz view state: 'setup' | 'taking' | 'results' | 'review'
+const quizView = ref('setup')
+
+async function handleGenerateQuiz() {
+  await generateQuiz()
+  if (quizError.value) {
+    showToast(quizError.value, 'error')
+  } else {
+    quizView.value = 'taking'
+  }
+}
+
+async function handleQuizSubmit() {
+  await submitQuiz()
+  quizView.value = 'results'
+}
+
+function handleQuizNew() {
+  quizStartNew()
+  quizView.value = 'setup'
+}
+
+async function handleQuizGenerate() {
+  await generateQuiz()
+  if (!quizError.value) {
+    quizView.value = 'taking'
+  }
+}
+
+async function handleReviewPastQuiz(quizId) {
+  await fetchQuiz(quizId)
+  if (quizComplete.value) {
+    quizView.value = 'review'
+  } else {
+    quizView.value = 'taking'
+  }
+}
+
+// Fetch past quizzes when quiz tab is selected
+watch(activeTab, (tab) => {
+  if (tab === 'quiz') {
+    fetchPastQuizzes()
+  }
+})
+
 // ── Retry transcription ──
 async function handleRetryTranscription() {
   const result = await transcribe(lectureId.value)
@@ -314,7 +442,7 @@ async function handleRetryTranscription() {
 
 // ── Initialize ──
 onMounted(async () => {
-  await Promise.all([loadLecture(), fetchTranscript(), fetchNote()])
+  await Promise.all([loadLecture(), fetchTranscript(), fetchNote(), fetchFlashcards()])
 
   // Fetch analysis and processing status in parallel
   const [existingAnalysis, jobStatus] = await Promise.all([
@@ -336,6 +464,16 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   stopPolling()
+})
+
+// ── Handle route param changes (navigating between lectures) ──
+// Composables capture lectureId at setup time, so we need to force
+// a full re-mount when the lecture param changes.
+onBeforeRouteUpdate((to, from) => {
+  if (to.params.id !== from.params.id) {
+    // Force component re-creation by doing a hard navigation
+    window.location.href = to.fullPath
+  }
 })
 </script>
 
@@ -759,6 +897,147 @@ onBeforeUnmount(() => {
         />
       </div>
 
+      <!-- ══════ Flashcards Tab ══════ -->
+      <div v-else-if="activeTab === 'flashcards'" class="tab-content">
+        <FlashcardStudy
+          :lecture-id="lecture.id"
+          :flashcards="flashcards"
+          :loading="flashcardsLoading"
+          :generating="flashcardsGenerating"
+          :error="flashcardsError"
+          :current-index="flashcardIndex"
+          :is-revealed="flashcardRevealed"
+          :session-complete="flashcardSessionComplete"
+          :current-card="flashcardCurrent"
+          :total-cards="flashcardTotal"
+          :progress="flashcardProgress"
+          :category-counts="flashcardCategoryCounts"
+          :difficulty-counts="flashcardDifficultyCounts"
+          @generate="handleGenerateFlashcards"
+          @reveal="flashcardReveal"
+          @hide="flashcardHide"
+          @next="flashcardNext"
+          @previous="flashcardPrevious"
+          @mark-difficulty="flashcardMarkDifficulty"
+          @reset-session="flashcardResetSession"
+          @update-card="handleUpdateFlashcard"
+          @delete-card="handleDeleteFlashcard"
+        />
+      </div>
+
+      <!-- ══════ Quiz Tab ══════ -->
+      <div v-else-if="activeTab === 'quiz'" class="tab-content">
+        <!-- Quiz Setup -->
+        <template v-if="quizView === 'setup'">
+          <QuizSetup
+            v-model:difficulty="quizDifficulty"
+            v-model:question-count="quizCount"
+            :generating="quizGenerating"
+            @generate="handleGenerateQuiz"
+          />
+
+          <!-- Past quizzes -->
+          <div v-if="quizPast.length > 0" class="past-quizzes" style="margin-top: var(--space-8)">
+            <h4 class="past-quizzes__title">Past Quizzes</h4>
+            <div class="past-quizzes__list">
+              <button
+                v-for="pq in quizPast"
+                :key="pq.id"
+                class="past-quiz"
+                @click="handleReviewPastQuiz(pq.id)"
+              >
+                <div class="past-quiz__info">
+                  <span class="past-quiz__date">
+                    {{ new Date(pq.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) }}
+                  </span>
+                  <span class="past-quiz__meta">
+                    {{ pq.question_count }} questions · {{ pq.difficulty }}
+                  </span>
+                </div>
+                <div class="past-quiz__score">
+                  <template v-if="pq.status === 'completed'">
+                    <span :class="['past-quiz__pct', { 'past-quiz__pct--pass': (pq.score / pq.total_questions * 100) >= 70 }]">
+                      {{ Math.round(pq.score / pq.total_questions * 100) }}%
+                    </span>
+                    <span class="past-quiz__fraction">{{ pq.score }}/{{ pq.total_questions }}</span>
+                  </template>
+                  <span v-else class="past-quiz__incomplete">In progress</span>
+                </div>
+              </button>
+            </div>
+          </div>
+        </template>
+
+        <!-- Quiz Loading -->
+        <template v-else-if="quizLoading && !quizGenerating">
+          <div class="quiz-loading">
+            <LoadingSpinner size="md" />
+            <p>Loading quiz...</p>
+          </div>
+        </template>
+
+        <!-- Quiz Error -->
+        <template v-else-if="quizError && !quizGenerating">
+          <BaseCard padding="lg">
+            <div class="status-card status-card--error">
+              <div class="status-card__icon status-card__icon--error">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                  <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" />
+                  <path d="M12 8v4M12 16h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                </svg>
+              </div>
+              <div class="status-card__info">
+                <h3 class="status-card__title">Quiz generation failed</h3>
+                <p class="status-card__desc">{{ quizError }}</p>
+              </div>
+            </div>
+            <template #footer>
+              <BaseButton variant="primary" size="sm" @click="quizView = 'setup'">Try again</BaseButton>
+            </template>
+          </BaseCard>
+        </template>
+
+        <!-- Quiz Taking -->
+        <template v-else-if="quizView === 'taking' && !quizComplete">
+          <QuizSession
+            :questions="quizQuestions"
+            :current-index="quizIndex"
+            :answers="quizAnswers"
+            :progress="quizProgress"
+            :answered-count="quizAnswered"
+            :unanswered-count="quizUnanswered"
+            :submitting="quizSubmitting"
+            @select-answer="quizSelectAnswer"
+            @go-to="quizGoTo"
+            @next="quizNext"
+            @previous="quizPrevious"
+            @submit="handleQuizSubmit"
+          />
+        </template>
+
+        <!-- Quiz Results -->
+        <template v-else-if="quizView === 'results' && quizComplete">
+          <QuizResults
+            :questions="quizQuestions"
+            :result="quizResult"
+            :quiz="quizCurrent"
+            @new-quiz="handleQuizNew"
+            @generate="handleQuizGenerate"
+          />
+        </template>
+
+        <!-- Quiz Review (past quiz) -->
+        <template v-else-if="quizView === 'review' && quizComplete">
+          <QuizResults
+            :questions="quizQuestions"
+            :result="quizResult"
+            :quiz="quizCurrent"
+            @new-quiz="handleQuizNew"
+            @generate="handleQuizGenerate"
+          />
+        </template>
+      </div>
+
       <!-- ══════ Ask Tab ══════ -->
       <div v-else-if="activeTab === 'ask'" class="tab-content">
         <LectureChat v-if="lecture" :lecture-id="lecture.id" :lecture-title="lecture.title" />
@@ -957,6 +1236,96 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+/* ── Responsive ── */
+/* ── Past quizzes ── */
+.past-quizzes__title {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text);
+  margin-bottom: var(--space-3);
+}
+
+.past-quizzes__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.past-quiz {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--color-bg-white);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: all var(--duration-fast) ease;
+  text-align: left;
+  width: 100%;
+}
+
+.past-quiz:hover {
+  border-color: var(--color-primary);
+  background-color: var(--color-bg-subtle);
+}
+
+.past-quiz__info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.past-quiz__date {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text);
+}
+
+.past-quiz__meta {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-tertiary);
+}
+
+.past-quiz__score {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.past-quiz__pct {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text-secondary);
+}
+
+.past-quiz__pct--pass {
+  color: var(--color-success);
+}
+
+.past-quiz__fraction {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-tertiary);
+}
+
+.past-quiz__incomplete {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-tertiary);
+}
+
+/* ── Quiz loading ── */
+.quiz-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-12) var(--space-4);
+  text-align: center;
+  gap: var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
 }
 
 /* ── Responsive ── */

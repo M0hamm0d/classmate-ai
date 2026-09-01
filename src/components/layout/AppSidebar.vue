@@ -17,7 +17,10 @@ const navItems = [
   { to: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
   { to: '/courses', label: 'Courses', icon: 'courses' },
   { to: '/lectures', label: 'Lectures', icon: 'lectures' },
+  { to: '/progress', label: 'Progress', icon: 'progress' },
   { to: '/study', label: 'Study', icon: 'study' },
+  { to: '/reminders', label: 'Reminders', icon: 'reminders' },
+  { to: '/materials/search', label: 'Materials', icon: 'materials' },
   { to: '/search', label: 'Search', icon: 'search' },
 ]
 
@@ -137,6 +140,19 @@ watch(
           />
         </svg>
         <svg
+          v-else-if="item.icon === 'progress'"
+          class="sidebar__icon"
+          width="20"
+          height="20"
+          viewBox="0 0 20 20"
+          fill="none"
+        >
+          <path d="M3 17V7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          <path d="M7 17V10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          <path d="M11 17V5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          <path d="M15 17V3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+        </svg>
+        <svg
           v-else-if="item.icon === 'study'"
           class="sidebar__icon"
           width="20"
@@ -147,6 +163,29 @@ watch(
           <path d="M3 4.5h14v11H3z" stroke="currentColor" stroke-width="1.5" />
           <path d="M7 3v3M13 3v3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
           <path d="M3 9h14" stroke="currentColor" stroke-width="1.5" />
+        </svg>
+        <svg
+          v-else-if="item.icon === 'reminders'"
+          class="sidebar__icon"
+          width="20"
+          height="20"
+          viewBox="0 0 20 20"
+          fill="none"
+        >
+          <path d="M15 7a5 5 0 00-10 0c0 5-2 6-2 6h14s-2-1-2-6z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M8.5 17a1.5 1.5 0 003 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+        </svg>
+        <svg
+          v-else-if="item.icon === 'materials'"
+          class="sidebar__icon"
+          width="20"
+          height="20"
+          viewBox="0 0 20 20"
+          fill="none"
+        >
+          <path d="M4 3h8l4 4v10a1 1 0 01-1 1H4a1 1 0 01-1-1V4a1 1 0 011-1z" stroke="currentColor" stroke-width="1.5" />
+          <path d="M12 3v4h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          <path d="M7 10h6M7 13h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
         </svg>
         <svg
           v-else-if="item.icon === 'search'"

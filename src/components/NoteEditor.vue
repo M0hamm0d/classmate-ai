@@ -36,9 +36,7 @@ function handleInput() {
   // Debounce autosave
   clearTimeout(autosaveTimer)
   autosaveTimer = setTimeout(() => {
-    if (localContent.value.trim()) {
-      emit('save', localContent.value)
-    }
+    emit('save', localContent.value)
   }, AUTOSAVE_DELAY)
 }
 

@@ -3,6 +3,7 @@ import { onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useDashboard } from '@/composables/useDashboard'
 import { useAuthStore } from '@/stores/auth'
+import { useReminders } from '@/composables/useReminders'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
@@ -31,7 +32,20 @@ const {
   fetchDashboard,
 } = useDashboard()
 
-onMounted(fetchDashboard)
+const {
+  dueReminders,
+  fetchReminders,
+  generateReminders,
+  completeReminder,
+  dismissReminder,
+  typeIcon,
+} = useReminders()
+
+onMounted(async () => {
+  await fetchDashboard()
+  await fetchReminders()
+  await generateReminders()
+})
 
 function formatDuration(seconds) {
   if (!seconds) return ''
@@ -80,9 +94,6 @@ function courseName(lecture) {
 
 <template>
   <AppLayout>
-    <!-- ═══════════════════════════════════════
-         ERROR STATE
-         ═══════════════════════════════════════ -->
     <template v-if="error && !loading">
       <ErrorState title="Couldn't load your dashboard" :description="error">
         <template #action>
@@ -104,7 +115,6 @@ function courseName(lecture) {
           </div>
         </div>
 
-        <!-- Quick actions skeleton -->
         <div class="dashboard-loading__actions">
           <SkeletonLoader variant="button" width="160px" height="48px" />
           <SkeletonLoader variant="button" width="160px" height="48px" />
@@ -124,9 +134,6 @@ function courseName(lecture) {
       </div>
     </template>
 
-    <!-- ═══════════════════════════════════════
-         POPULATED STATE
-         ═══════════════════════════════════════ -->
     <template v-else>
       <!-- ── Header ── -->
       <div class="dashboard-header">
@@ -138,6 +145,41 @@ function courseName(lecture) {
         </div>
         <div class="dashboard-header__avatar">
           {{ userInitials }}
+        </div>
+      </div>
+
+      <!-- ── Due Reminders ── -->
+      <div v-if="dueReminders.length > 0" class="reminders-banner">
+        <div class="reminders-banner__header">
+          <span class="reminders-banner__icon">🔔</span>
+          <span class="reminders-banner__title">Reminders</span>
+          <span class="reminders-banner__count">{{ dueReminders.length }}</span>
+        </div>
+        <div class="reminders-banner__list">
+          <div
+            v-for="reminder in dueReminders.slice(0, 3)"
+            :key="reminder.id"
+            class="reminder-banner-item"
+          >
+            <span class="reminder-banner-item__icon">{{ typeIcon(reminder.reminder_type) }}</span>
+            <div class="reminder-banner-item__content">
+              <span class="reminder-banner-item__title">{{ reminder.title }}</span>
+              <span class="reminder-banner-item__desc">{{ reminder.description }}</span>
+            </div>
+            <div class="reminder-banner-item__actions">
+              <RouterLink
+                v-if="reminder.action_route"
+                :to="reminder.action_route"
+                class="reminder-banner-item__action"
+                @click="completeReminder(reminder.id)"
+              >
+                Go →
+              </RouterLink>
+              <button class="reminder-banner-item__dismiss" @click="dismissReminder(reminder.id)">
+                ✕
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -492,6 +534,11 @@ function courseName(lecture) {
 
 .quick-actions__link {
   text-decoration: none;
+  flex: 1;
+}
+
+.quick-actions__link :deep(.btn) {
+  width: 100%;
 }
 
 /* ── Stats ── */
@@ -771,6 +818,126 @@ function courseName(lecture) {
   gap: var(--space-3);
 }
 
+/* ── Reminders Banner ── */
+.reminders-banner {
+  margin-bottom: var(--space-6);
+  background-color: var(--color-bg-white);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.reminders-banner__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--color-bg-subtle);
+  border-bottom: 1px solid var(--color-border-light);
+}
+
+.reminders-banner__icon {
+  font-size: var(--font-size-base);
+}
+
+.reminders-banner__title {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text);
+}
+
+.reminders-banner__count {
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-inverse);
+  background-color: var(--color-primary);
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-full);
+  min-width: 20px;
+  text-align: center;
+}
+
+.reminders-banner__list {
+  display: flex;
+  flex-direction: column;
+}
+
+.reminder-banner-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border-light);
+}
+
+.reminder-banner-item:last-child {
+  border-bottom: none;
+}
+
+.reminder-banner-item__icon {
+  font-size: var(--font-size-base);
+  flex-shrink: 0;
+}
+
+.reminder-banner-item__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.reminder-banner-item__title {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text);
+  display: block;
+}
+
+.reminder-banner-item__desc {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-tertiary);
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.reminder-banner-item__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.reminder-banner-item__action {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-primary);
+  text-decoration: none;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  transition: background-color var(--duration-fast) ease;
+}
+
+.reminder-banner-item__action:hover {
+  background-color: var(--color-primary-light);
+}
+
+.reminder-banner-item__dismiss {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-tertiary);
+  transition: all var(--duration-fast) ease;
+}
+
+.reminder-banner-item__dismiss:hover {
+  background-color: var(--color-bg-subtle);
+  color: var(--color-text);
+}
+
 /* ══════════════════════════════════════
    RESPONSIVE
    ══════════════════════════════════════ */
@@ -792,8 +959,7 @@ function courseName(lecture) {
     flex-direction: column;
   }
 
-  .quick-actions .base-btn,
-  .quick-actions a {
+  .quick-actions__link :deep(.btn) {
     width: 100%;
   }
 

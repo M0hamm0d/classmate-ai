@@ -1,7 +1,8 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useReminders } from '@/composables/useReminders'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
@@ -9,9 +10,42 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseTabs from '@/components/ui/BaseTabs.vue'
 import BaseBadge from '@/components/ui/BaseBadge.vue'
+import { supabase } from '@/lib/supabase'
+import ReminderSettings from '@/components/ReminderSettings.vue'
+import PrivacyControls from '@/components/PrivacyControls.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
+
+// ── Dynamic stats ──
+const statsLoading = ref(true)
+const stats = ref({ courses: 0, lectures: 0, flashcards: 0, studyTime: '0h' })
+
+async function fetchStats() {
+  statsLoading.value = true
+  try {
+    const [coursesRes, lecturesRes, flashcardsRes] = await Promise.all([
+      supabase.from('courses').select('id', { count: 'exact', head: true }).eq('user_id', auth.userId),
+      supabase.from('lectures').select('id, duration_seconds').eq('user_id', auth.userId),
+      supabase.from('flashcards').select('id', { count: 'exact', head: true }).eq('user_id', auth.userId),
+    ])
+
+    const totalMinutes = (lecturesRes.data ?? []).reduce((sum, l) => sum + (l.duration_seconds ?? 0), 0) / 60
+    const hours = Math.floor(totalMinutes / 60)
+    const mins = Math.round(totalMinutes % 60)
+
+    stats.value = {
+      courses: coursesRes.count ?? 0,
+      lectures: lecturesRes.data?.length ?? 0,
+      flashcards: flashcardsRes.count ?? 0,
+      studyTime: hours > 0 ? `${hours}h ${mins}m` : `${mins}m`,
+    }
+  } catch {
+    // Stats are non-critical — keep defaults
+  } finally {
+    statsLoading.value = false
+  }
+}
 
 const activeTab = ref('profile')
 
@@ -23,9 +57,9 @@ const tabs = [
 const profile = ref({
   name: auth.user?.user_metadata?.full_name ?? '',
   email: auth.userEmail ?? '',
-  university: 'Georgia Institute of Technology',
-  major: 'Computer Science',
-  year: 'Junior',
+  university: '',
+  major: '',
+  year: '',
 })
 
 const userInitials = computed(() => {
@@ -41,6 +75,24 @@ const settings = ref({
 async function handleSignOut() {
   await auth.signOut()
   router.push('/login')
+}
+
+const {
+  preferences: reminderPrefs,
+  loading: reminderLoading,
+  notificationPermission,
+  fetchPreferences: fetchReminderPrefs,
+  updatePreferences: updateReminderPrefs,
+  requestNotificationPermission,
+} = useReminders()
+
+onMounted(() => {
+  fetchReminderPrefs()
+  fetchStats()
+})
+
+async function handleReminderUpdate(updates) {
+  await updateReminderPrefs(updates)
 }
 </script>
 
@@ -86,21 +138,27 @@ async function handleSignOut() {
         <!-- Stats -->
         <div class="stats-section">
           <h3 class="section-title">Your Stats</h3>
-          <div class="profile-stats">
+          <div v-if="statsLoading" class="stats-loading">
+            <span class="stats-loading__text">Loading stats…</span>
+          </div>
+          <div v-else-if="stats.courses === 0 && stats.lectures === 0" class="stats-empty">
+            <p class="stats-empty__text">Start recording lectures and adding courses to see your stats here.</p>
+          </div>
+          <div v-else class="profile-stats">
             <div class="profile-stat">
-              <span class="profile-stat__value">4</span>
+              <span class="profile-stat__value">{{ stats.courses }}</span>
               <span class="profile-stat__label">Courses</span>
             </div>
             <div class="profile-stat">
-              <span class="profile-stat__value">18</span>
+              <span class="profile-stat__value">{{ stats.lectures }}</span>
               <span class="profile-stat__label">Lectures</span>
             </div>
             <div class="profile-stat">
-              <span class="profile-stat__value">246</span>
+              <span class="profile-stat__value">{{ stats.flashcards }}</span>
               <span class="profile-stat__label">Flashcards</span>
             </div>
             <div class="profile-stat">
-              <span class="profile-stat__value">32h</span>
+              <span class="profile-stat__value">{{ stats.studyTime }}</span>
               <span class="profile-stat__label">Study Time</span>
             </div>
           </div>
@@ -137,6 +195,20 @@ async function handleSignOut() {
             </label>
           </div>
         </BaseCard>
+
+        <div class="mt-4">
+          <ReminderSettings
+            :preferences="reminderPrefs"
+            :loading="reminderLoading"
+            :notification-permission="notificationPermission"
+            @update="handleReminderUpdate"
+            @request-permission="requestNotificationPermission"
+          />
+        </div>
+
+        <div class="mt-4">
+          <PrivacyControls />
+        </div>
 
         <BaseCard padding="lg" class="mt-4">
           <h3 class="settings-title">Session</h3>
@@ -213,6 +285,29 @@ async function handleSignOut() {
 
 .stats-section {
   margin-top: var(--space-6);
+}
+
+.stats-loading {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-6);
+}
+
+.stats-loading__text {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-tertiary);
+}
+
+.stats-empty {
+  padding: var(--space-4);
+  text-align: center;
+  background-color: var(--color-bg-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.stats-empty__text {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-tertiary);
 }
 
 .section-title {

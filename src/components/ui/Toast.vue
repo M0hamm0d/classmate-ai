@@ -174,6 +174,7 @@ const icons = {
   .toast {
     left: var(--space-4);
     right: var(--space-4);
+    bottom: calc(var(--space-6) + var(--mobile-nav-height));
     transform: none;
     max-width: none;
     width: auto;

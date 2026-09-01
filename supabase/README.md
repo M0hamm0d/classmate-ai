@@ -128,8 +128,79 @@ All tables have RLS enabled. Users can **only** access their own data:
 | 00005_conversations.sql | Chat conversations and messages |
 | 00006_personal_notes.sql | Student-owned personal notes |
 | 00007_transcripts_unique_constraint.sql | Unique constraint on transcripts for upsert support |
+| 00008_flashcards.sql | AI-generated flashcards for lecture review |
+| 00009_quizzes.sql | Practice quizzes with questions and answers |
+| 00010_study_questions.sql | Saved AI exam practice questions (multiple types) |
+| 00011_learning_materials.sql | Uploaded learning materials (PDF, images, audio) |
+| 00012_study_plans.sql | AI-generated study plans for upcoming exams |
+| 00013_study_reminders.sql | Study reminders and notification preferences |
 
 Run migrations in order via SQL Editor.
+
+## Privacy & Consent
+
+### Recording Consent
+
+The `RecordingConsent` component (`src/components/RecordingConsent.vue`) ensures students are aware of their responsibilities before recording:
+
+- Shown before the first recording is made
+- Persisted in localStorage (not re-shown after acknowledgment)
+- Explains legal requirements, university policies, and need for lecturer permission
+- Describes what ClassMate does with recordings
+- Requires explicit checkbox acknowledgment
+
+### Privacy Controls
+
+The `PrivacyControls` component (`src/components/PrivacyControls.vue`) gives students control over their stored data:
+
+- Lists all recordings, transcripts, and uploaded materials
+- Delete any recording (removes from Storage + database)
+- Delete any transcript (removes the lecture record)
+- Delete any material (removes from Storage + database)
+- Shows file sizes and dates
+- Confirmation dialog before each deletion
+- Accessible via Profile → Settings
+
+## Client-Side Analysis
+
+### Needs Review System
+
+The `useNeedsReview` composable (`src/composables/useNeedsReview.js`) analyzes student activity to identify topics requiring additional review:
+
+**Signals analyzed:**
+- Quiz questions answered incorrectly (grouped by category)
+- Flashcards repeatedly marked as "hard"
+- Lectures without flashcards (no review material)
+- Low quiz scores (<70% average)
+
+**Output per topic:**
+- Topic name
+- Course name
+- Reason (specific data points)
+- Recommended action
+
+**Source:** Client-side SQL queries against existing tables. No Edge Function required.
+
+### Study Reminders
+
+The `useReminders` composable (`src/composables/useReminders.js`) manages intelligent study reminders:
+
+**Reminder types:**
+- **Lecture Review** — Reminds about lectures not studied recently
+- **Quiz Retake** — Reminds about quizzes scored below 60%
+- **Flashcard Review** — Reminds about hard flashcards
+- **Study Sessions** — Reminds about upcoming study plan sessions
+
+**Features:**
+- Browser Notification API integration (requires user permission)
+- In-app reminder banner on Dashboard
+- Configurable quiet hours (do-not-disturb)
+- Per-type toggle controls
+- Exam reminder timing (days before)
+- Auto-generates reminders based on student activity
+- Dismiss and complete individual reminders
+
+**Settings:** Profile → Settings → Study Reminders
 
 ## Rolling Back
 
@@ -178,6 +249,82 @@ Provides contextual explanations for selected text.
 - Supports modes: simple, step-by-step, example, detailed
 - Lightweight contextual interaction (no navigation)
 
+### generate-quiz
+
+Generates practice quiz questions from lecture content.
+
+- Creates 1-30 multiple-choice questions with 4 options each
+- Supports difficulty levels: easy, medium, hard, mixed
+- Categories: definition, concept, formula, process, fact, relationship
+- Includes explanations referencing lecture content
+- Clearly labeled as practice questions
+- Persists quiz and question records
+
+### generate-flashcards
+
+Generates AI-powered flashcards from lecture content.
+
+- Uses transcript and analysis as context
+- Creates 10-20 flashcards across 6 categories
+- Categories: definition, concept, formula, process, fact, relationship
+- Deletes existing flashcards before regenerating
+- Supports edit and delete of individual cards
+
+### global-search
+
+Searches across the student's entire learning library.
+
+- Searches 8 data types: courses, lectures, transcripts, AI notes, personal notes, materials, flashcards, study questions
+- Respects Supabase RLS — user can only search their own data
+- Returns results with type labels, course breadcrumbs, and content snippets
+- Highlights matching text in results
+- Sorts by relevance (exact title matches first)
+- Min query length: 2 characters
+
+### process-material
+
+Processes uploaded learning materials.
+
+- PDF: extracts text via GPT-4o Vision
+- Image: OCR text extraction via GPT-4o Vision
+- Audio: transcription via OpenAI Whisper
+- Generates AI summary of extracted content
+- Stores extracted text for downstream use (quizzes, flashcards, etc.)
+
+### generate-exam-practice
+
+Generates exam practice questions from one or more lectures.
+
+- Supports multiple lectures simultaneously
+- Three question types: multiple choice, short answer, theory/essay
+- Supports difficulty levels: easy, medium, hard, mixed
+- Each question labeled as AI-generated practice
+- Includes explanations referencing lecture content
+- Saves questions to study_questions table for later review
+- Students can star questions for quick access
+
+### send-reminder-email
+
+Sends study reminder emails via Resend.
+
+- Sends notification for study reminders that are due
+- Configurable quiet hours (do-not-disturb)
+- Per-type email toggling
+- Requires RESEND_API_KEY secret
+
+### generate-study-plan
+
+Creates a personalized study plan for an upcoming exam.
+
+- Fetches student's lecture transcripts, quiz performance, flashcard status
+- Identifies weak areas needing review
+- Generates day-by-day study schedule with time slots
+- Prioritizes topics based on actual performance data
+- Respects available study days and daily hours
+- Clearly labeled as AI-generated recommendation
+- Students can edit, complete, or skip individual sessions
+- Persists plan and plan items in Supabase
+
 ### Setup
 
 1. Set OpenAI API key in Supabase Edge Function secrets:
@@ -191,9 +338,22 @@ Provides contextual explanations for selected text.
    supabase functions deploy analyze-lecture
    supabase functions deploy ask-lecture
    supabase functions deploy explain-text
+   supabase functions deploy generate-flashcards
+   supabase functions deploy generate-quiz
+   supabase functions deploy generate-exam-practice
+   supabase functions deploy process-material
+   supabase functions deploy global-search
+   supabase functions deploy generate-study-plan
    ```
 
-3. Or use the Supabase Dashboard → Edge Functions → Deploy.
+   Note: `generate-flashcards` and `generate-quiz` now also accept optional `material_ids` array to include uploaded materials as additional context.
+
+3. Also deploy email reminders:
+   ```bash
+   supabase functions deploy send-reminder-email
+   ```
+
+4. Or use the Supabase Dashboard → Edge Functions → Deploy.
 
 ### How it works
 

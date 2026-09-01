@@ -63,10 +63,13 @@ async function handleSubmit() {
 
   if (!validate()) return
 
-  const { error } = await auth.signUp(form.email, form.password)
+  const { error, autoConfirmed } = await auth.signUp(form.email, form.password)
 
   if (error) {
     serverError.value = error
+  } else if (autoConfirmed) {
+    // User was auto-confirmed — redirect to dashboard
+    router.push('/dashboard')
   } else {
     signUpSuccess.value = true
   }

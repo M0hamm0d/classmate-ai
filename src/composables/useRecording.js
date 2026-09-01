@@ -149,6 +149,9 @@ export function useRecording() {
    * Start recording audio.
    */
   async function startRecording() {
+    // Prevent starting if already recording
+    if (state.value === 'recording' || state.value === 'paused') return
+
     // Request mic if not already done
     if (!audioStream) {
       const ok = await requestMicrophone()
@@ -255,6 +258,7 @@ export function useRecording() {
     state.value = 'uploading'
     uploadProgress.value = 0
     error.value = null
+    let createdLectureId = null
 
     try {
       // 1. Create the lecture row first (status: uploading)
@@ -273,6 +277,7 @@ export function useRecording() {
         .single()
 
       if (lectureError) throw new Error(lectureError.message)
+      createdLectureId = lecture.id
 
       // 2. Upload the audio file to storage
       const fileExt = audioBlob.type.includes('webm')
@@ -336,6 +341,13 @@ export function useRecording() {
     } catch (err) {
       state.value = 'error'
       error.value = err.message ?? 'Upload failed. Your recording was not saved.'
+      // If a lecture was created but subsequent steps failed, mark it as failed
+      // so it doesn't stay stuck in 'uploading' status
+      if (createdLectureId) {
+        try {
+          await supabase.from('lectures').update({ status: 'failed' }).eq('id', createdLectureId)
+        } catch (_) { /* best-effort cleanup */ }
+      }
       return { lectureId: null, error: error.value }
     }
   }

@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, RouterLink, useRouter } from 'vue-router'
 import { useCourses, useCourseLectures } from '@/composables/useCourses'
+import { useMaterials } from '@/composables/useMaterials'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -13,6 +14,9 @@ import ErrorState from '@/components/ui/ErrorState.vue'
 import SkeletonLoader from '@/components/ui/SkeletonLoader.vue'
 import ConfirmationDialog from '@/components/ui/ConfirmationDialog.vue'
 import CourseFormModal from '@/components/CourseFormModal.vue'
+import MaterialUpload from '@/components/MaterialUpload.vue'
+import MaterialList from '@/components/MaterialList.vue'
+import MaterialViewer from '@/components/MaterialViewer.vue'
 import Toast from '@/components/ui/Toast.vue'
 
 const route = useRoute()
@@ -35,6 +39,7 @@ const activeTab = ref('lectures')
 
 const tabs = computed(() => [
   { id: 'lectures', label: 'Lectures', count: lectures.value.length },
+  { id: 'materials', label: 'Materials', count: materialCount.value },
   { id: 'notes', label: 'Notes', count: 0 },
   { id: 'flashcards', label: 'Flashcards', count: 0 },
 ])
@@ -141,8 +146,57 @@ async function handleDelete() {
   }
 }
 
+const {
+  materials,
+  loading: materialsLoading,
+  error: materialsError,
+  uploadQueue,
+  uploading,
+  materialCount,
+  fetchMaterials,
+  uploadFiles,
+  retryProcessing,
+  deleteMaterial,
+  clearCompleted,
+  SUPPORTED_TYPES,
+  MAX_FILE_SIZE,
+} = useMaterials()
+
+async function handleUpload(files) {
+  try {
+    await uploadFiles(files, courseId.value)
+    showToast('Files uploaded successfully')
+  } catch (err) {
+    showToast(err.message || 'Upload failed', 'error')
+  }
+}
+
+async function handleRetryProcess(materialId) {
+  await retryProcessing(materialId)
+  showToast('Retrying processing...')
+}
+
+async function handleDeleteMaterial(materialId) {
+  const ok = await deleteMaterial(materialId)
+  if (ok) showToast('Material deleted')
+  else showToast('Failed to delete material', 'error')
+}
+
+const viewingMaterial = ref(null)
+const showViewer = ref(false)
+
+function handleViewText(material) {
+  viewingMaterial.value = material
+  showViewer.value = true
+}
+
+function handleViewMaterial(material) {
+  viewingMaterial.value = material
+  showViewer.value = true
+}
+
 onMounted(async () => {
-  await Promise.all([loadCourse(), fetchLectures()])
+  await Promise.all([loadCourse(), fetchLectures(), fetchMaterials(courseId.value)])
 })
 </script>
 
@@ -332,6 +386,32 @@ onMounted(async () => {
           </div>
         </div>
 
+        <!-- ── Materials tab ── -->
+        <div v-else-if="activeTab === 'materials'">
+          <MaterialUpload
+            :course-id="courseId"
+            :upload-queue="uploadQueue"
+            :uploading="uploading"
+            :supported-types="SUPPORTED_TYPES"
+            :max-size="MAX_FILE_SIZE"
+            @upload="handleUpload"
+            @retry="handleRetryProcess"
+            @clear-completed="clearCompleted"
+          />
+
+          <div style="margin-top: var(--space-6)">
+            <MaterialList
+              :materials="materials"
+              :loading="materialsLoading"
+              :error="materialsError"
+              @retry="handleRetryProcess"
+              @delete="handleDeleteMaterial"
+              @view-text="handleViewText"
+              @view="handleViewMaterial"
+            />
+          </div>
+        </div>
+
         <!-- ── Notes tab ── -->
         <div v-else-if="activeTab === 'notes'">
           <EmptyState
@@ -406,6 +486,13 @@ onMounted(async () => {
 
     <!-- ══════ TOAST ══════ -->
     <Toast v-model="toastVisible" :message="toastMessage" :variant="toastVariant" />
+
+    <!-- ══════ MATERIAL VIEWER ══════ -->
+    <MaterialViewer
+      :material="viewingMaterial"
+      :visible="showViewer"
+      @close="showViewer = false"
+    />
   </AppLayout>
 </template>
 
